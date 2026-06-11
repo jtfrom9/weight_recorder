@@ -15,6 +15,7 @@ export default function CameraCapture({ onDetected }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const scanningRef = useRef(false)
+  const streakRef = useRef<{ value: number; count: number } | null>(null)
   const [active, setActive] = useState(false)
   const [busy, setBusy] = useState(false)
   const [liveValue, setLiveValue] = useState<number | null>(null)
@@ -36,7 +37,18 @@ export default function CameraCapture({ onDetected }: Props) {
       scanningRef.current = true
       try {
         const reading = await readScale(canvas, { useTesseract: false })
-        if (reading.weightKg !== null) setLiveValue(reading.weightKg)
+        const value = reading.weightKg
+        if (value !== null) {
+          const streak = streakRef.current
+          streakRef.current =
+            streak && streak.value === value
+              ? { value, count: streak.count + 1 }
+              : { value, count: 1 }
+          // Only trust a value seen in two consecutive frames
+          if (streakRef.current.count >= 2) setLiveValue(value)
+        } else {
+          streakRef.current = null
+        }
       } catch {
         // live scan is best-effort; ignore individual frame failures
       } finally {

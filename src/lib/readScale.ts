@@ -1,4 +1,11 @@
-import { binarize, toCanvas } from './image'
+import {
+  binarize,
+  binarizeBright,
+  cropRgba,
+  findPanelCandidates,
+  toCanvas,
+  type RgbaImage,
+} from './image'
 import { decodeSevenSegment } from './sevenSeg'
 import { parseWeight } from './parseWeight'
 import { recognizeDigits } from './ocr'
@@ -13,29 +20,44 @@ export interface ScaleReading {
 
 /**
  * Read a weight from a cropped scale-display frame.
- * Tries the fast 7-segment decoder first; optionally falls back to
- * Tesseract OCR (slow, downloads language data on first use).
+ *
+ * The frame usually contains far more than the LCD (feet, the scale
+ * body, floor), so bright regions are extracted as panel candidates
+ * and each is binarized locally and decoded with the 7-segment
+ * decoder. Optionally falls back to Tesseract OCR on the whole frame.
  */
 export async function readScale(
   canvas: HTMLCanvasElement,
   opts: { useTesseract: boolean },
 ): Promise<ScaleReading> {
   const ctx = canvas.getContext('2d')!
-  const image = ctx.getImageData(0, 0, canvas.width, canvas.height)
-  const bin = binarize(image)
-  const debugCanvas = toCanvas(bin)
+  const image: RgbaImage = ctx.getImageData(0, 0, canvas.width, canvas.height)
 
-  const sevenSeg = decodeSevenSegment(bin)
-  if (sevenSeg !== null) {
-    const weight = parseWeight(sevenSeg)
-    if (weight !== null) return { weightKg: weight, raw: sevenSeg, debugCanvas }
+  const candidates = findPanelCandidates(binarizeBright(image))
+  const regions = [...candidates.map((box) => cropRgba(image, box)), image]
+
+  // Stricter thresholds erode the blur that fuses adjacent digits
+  const SHRINK_FACTORS = [1, 0.8, 0.65]
+
+  let fallbackDebug: HTMLCanvasElement | null = null
+  for (const region of regions) {
+    for (const shrink of SHRINK_FACTORS) {
+      const bin = binarize(region, shrink)
+      const text = decodeSevenSegment(bin)
+      if (text !== null) {
+        const weight = parseWeight(text)
+        if (weight !== null) {
+          return { weightKg: weight, raw: text, debugCanvas: toCanvas(bin) }
+        }
+      }
+      if (region === image && shrink === 1) fallbackDebug = toCanvas(bin)
+    }
   }
 
+  const debugCanvas = fallbackDebug!
   if (opts.useTesseract) {
     const text = await recognizeDigits(debugCanvas)
-    const weight = parseWeight(text)
-    return { weightKg: weight, raw: text.trim(), debugCanvas }
+    return { weightKg: parseWeight(text), raw: text.trim(), debugCanvas }
   }
-
-  return { weightKg: null, raw: sevenSeg ?? '', debugCanvas }
+  return { weightKg: null, raw: '', debugCanvas }
 }
