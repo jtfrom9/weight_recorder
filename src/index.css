@@ -133,6 +133,29 @@ button.danger {
   font-size: 0.9rem;
 }
 
+.live-reading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--card);
+  border: 2px solid var(--primary);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+
+.live-reading strong {
+  font-size: 1.4rem;
+  color: var(--primary);
+}
+
+.debug-image {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid #cfd8d4;
+  image-rendering: pixelated;
+}
+
 .row {
   display: flex;
   gap: 10px;
